@@ -4524,14 +4524,15 @@ document.querySelectorAll('.faq-q').forEach(btn => {
     <!-- state 1 -->
     <div data-sacc-state="1">
       <div class="sacc-head">
-        <p class="sacc-kicker">Opening December 2026</p>
+        <p class="sacc-kicker">Coming to SACC Mall</p>
         <h2 class="sacc-title" id="saccTitle">You found us in a driveway.</h2>
       </div>
       <div class="sacc-body">
-        <p>This December, you'll find us at
+        <p>Soon, you'll find us at
           <strong class="sacc-where">SACC Mall, Shah Alam.</strong>
         </p>
-        <p>The Seksyen 3 kitchen isn't going anywhere &mdash; we're just getting a second one.</p>
+        <p>No opening date yet &mdash; but our list hears it first. The Seksyen 3 kitchen
+           isn't going anywhere; we're just getting a second one.</p>
         <div class="sacc-actions">
           <button class="sacc-btn" id="saccYes">Keep me posted</button>
           <button class="sacc-later" id="saccLater">Maybe later</button>
@@ -4542,7 +4543,7 @@ document.querySelectorAll('.faq-q').forEach(btn => {
     <!-- state 2 -->
     <div data-sacc-state="2" hidden>
       <div class="sacc-head">
-        <p class="sacc-kicker">Opening December 2026</p>
+        <p class="sacc-kicker">Coming to SACC Mall</p>
         <h2 class="sacc-title">Where should we send the news?</h2>
       </div>
       <div class="sacc-body">
@@ -4580,18 +4581,41 @@ document.querySelectorAll('.faq-q').forEach(btn => {
 
 <script>
 (function () {
-  var KEY = 'dd_sacc_popup_v1';
+  // Two separate memories, because "signed up" and "closed it" are not the
+  // same person. Joining is permanent; dismissing only buys a cooldown.
+  var JOINED   = 'dd_sacc_joined_v1';      // '1' once they are on the list
+  var DISMISS  = 'dd_sacc_dismissed_v1';   // when it was last shown to them
+  var OLD_KEY  = 'dd_sacc_popup_v1';       // v24's single flag
+  var COOLDOWN_DAYS = 2;
+
   var overlay = document.getElementById('saccOverlay');
   if (!overlay) return;
 
-  // Never for the team, and never for someone who arrived to book.
-  var params = new URLSearchParams(location.search);
-  if (params.get('admin') === '1') return;
-  if (location.hash === '#book') return;
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
-  function seen() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
-  function markSeen() { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
-  if (seen()) return;
+  // ?popup=1 forces it open, ignoring every rule below — for demoing it
+  // without hunting for an incognito window.
+  var params = new URLSearchParams(location.search);
+  var force = params.get('popup') === '1';
+
+  if (!force) {
+    // Never for the team, and never for someone who arrived to book.
+    if (params.get('admin') === '1') return;
+    if (location.hash === '#book') return;
+
+    // On the list already — never again.
+    if (get(JOINED) === '1') return;
+
+    // v24 kept one flag and could not tell a signup from a dismissal.
+    // Retire it so those visitors see this once more; anyone who had already
+    // joined is told so and marked permanently when they submit.
+    if (get(OLD_KEY) === '1') { del(OLD_KEY); }
+
+    var last = parseInt(get(DISMISS) || '0', 10);
+    if (last && (Date.now() - last) < COOLDOWN_DAYS * 86400000) return;
+  }
 
   function show(n) {
     overlay.querySelectorAll('[data-sacc-state]').forEach(function (el) {
@@ -4600,7 +4624,7 @@ document.querySelectorAll('.faq-q').forEach(btn => {
   }
   function open() {
     if (document.querySelector('.modal.open')) return;   // never over the booking flow
-    markSeen();
+    set(DISMISS, String(Date.now()));
     overlay.classList.add('open');
     requestAnimationFrame(function () { overlay.classList.add('shown'); });
     document.body.style.overflow = 'hidden';
@@ -4687,6 +4711,7 @@ document.querySelectorAll('.faq-q').forEach(btn => {
           document.getElementById('saccDoneMsg').textContent =
             'No need to sign up twice — we have your email and we’ll be in touch.';
         }
+        set(JOINED, '1');   // on the list — never show this pop-up again
         show(3);
       })
       .catch(function (err) {
